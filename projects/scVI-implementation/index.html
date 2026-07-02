@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>scVI from Scratch · Jose Pomarino Nima</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500&family=Space+Mono&display=swap"
+        rel="stylesheet" />
+
+    <!-- MathJax -->
+    <script>
+        MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                tags: 'ams'
+            },
+            options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre'] }
+        };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+
+    <style>
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --bg: #0D1117;
+            --bg-2: #131920;
+            --bg-3: #1A2330;
+            --teal: #3DD6C0;
+            --teal-dim: #1E6B60;
+            --teal-glow: rgba(61, 214, 192, 0.10);
+            --white: #F0F4F8;
+            --muted: #7A8FA6;
+            --body-text: #A8BECC;
+            --border: rgba(61, 214, 192, 0.15);
+            --font-display: 'Space Grotesk', sans-serif;
+            --font-body: 'Inter', sans-serif;
+            --font-mono: 'Space Mono', monospace;
+            --content-width: 1100px;
+            --toc-width: 210px;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--white);
+            font-family: var(--font-body);
+            font-size: 16px;
+            line-height: 1.8;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* ── NAV ── */
+        nav.topnav {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 1.1rem 2.5rem;
+            background: rgba(13, 17, 23, 0.88);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .nav-logo {
+            font-family: var(--font-display);
+            font-weight: 600;
+            font-size: 0.95rem;
+            color: var(--teal);
+            text-decoration: none;
+            letter-spacing: 0.02em;
+        }
+
+        .nav-back {
+            font-size: 0.82rem;
+            color: var(--muted);
+            text-decoration: none;
+            font-family: var(--font-mono);
+            transition: color 0.2s;
+        }
+
+        .nav-back:hover {
+            color: var(--teal);
+        }
+
+        /* ── OUTER WRAPPER ── */
+        .page {
+            max-width: var(--content-width);
+            margin: 0 auto;
+            padding: 7rem 2rem 6rem;
+        }
+
+        /* ── HEADER: full width above columns ── */
+        .project-header {
+            margin-bottom: 3rem;
+        }
+
+        /* ── TWO-COLUMN BODY ── */
+        .body-columns {
+            display: grid;
+            grid-template-columns: var(--toc-width) 1fr;
+            gap: 3.5rem;
+            align-items: start;
+        }
+
+        /* ── STICKY SIDEBAR TOC ── */
+        .toc-sidebar {
+            position: sticky;
+            top: 5.5rem;
+            /* clears the fixed nav */
+            max-height: calc(100vh - 7rem);
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+
+        .toc-sidebar::-webkit-scrollbar {
+            width: 3px;
+        }
+
+        .toc-sidebar::-webkit-scrollbar-thumb {
+            background: var(--teal-dim);
+            border-radius: 2px;
+        }
+
+        /* ── HEADER ── */
+        .project-header {
+            margin-bottom: 3.5rem;
+        }
+
+        .breadcrumb {
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            color: var(--muted);
+            letter-spacing: 0.08em;
+            margin-bottom: 1rem;
+        }
+
+        .breadcrumb a {
+            color: var(--teal);
+            text-decoration: none;
+        }
+
+        .breadcrumb a:hover {
+            text-decoration: underline;
+        }
+
+        .status-badge {
+            display: inline-block;
+            font-family: var(--font-mono);
+            font-size: 0.65rem;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            padding: 0.22rem 0.6rem;
+            border-radius: 3px;
+            background: rgba(61, 214, 192, 0.10);
+            color: var(--teal);
+            border: 1px solid var(--teal-dim);
+            margin-bottom: 1rem;
+        }
+
+        h1.project-title {
+            font-family: var(--font-display);
+            font-size: clamp(1.8rem, 4vw, 2.6rem);
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            line-height: 1.15;
+            margin-bottom: 1rem;
+        }
+
+        .project-subtitle {
+            font-size: 1.05rem;
+            color: var(--body-text);
+            max-width: 600px;
+            line-height: 1.7;
+            margin-bottom: 1.8rem;
+        }
+
+        .meta-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+            padding: 1.2rem 1.4rem;
+            background: var(--bg-2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+
+        .meta-item {
+            font-size: 0.82rem;
+        }
+
+        .meta-item .label {
+            font-family: var(--font-mono);
+            color: var(--muted);
+            font-size: 0.68rem;
+            letter-spacing: 0.08em;
+            display: block;
+            margin-bottom: 0.15rem;
+        }
+
+        .meta-item a {
+            color: var(--teal);
+            text-decoration: none;
+        }
+
+        .meta-item a:hover {
+            text-decoration: underline;
+        }
+
+        /* ── TABLE OF CONTENTS (sidebar) ── */
+        .toc {
+            border-left: 2px solid var(--teal-dim);
+            padding-left: 1rem;
+        }
+
+        .toc-title {
+            font-family: var(--font-mono);
+            font-size: 0.65rem;
+            color: var(--muted);
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            margin-bottom: 0.8rem;
+        }
+
+        .toc ol {
+            list-style: none;
+            counter-reset: toc;
+            padding: 0;
+        }
+
+        .toc li {
+            counter-increment: toc;
+            font-size: 0.8rem;
+            line-height: 1.4;
+            margin-bottom: 0.55rem;
+            display: flex;
+            gap: 0.4rem;
+        }
+
+        .toc li::before {
+            content: counter(toc) ".";
+            font-family: var(--font-mono);
+            color: var(--teal);
+            font-size: 0.68rem;
+            flex-shrink: 0;
+            padding-top: 0.05rem;
+        }
+
+        .toc a {
+            color: var(--muted);
+            text-decoration: none;
+            transition: color 0.15s;
+        }
+
+        .toc a:hover {
+            color: var(--teal);
+        }
+
+        /* ── PROSE ── */
+        .section {
+            margin-bottom: 3.5rem;
+        }
+
+        .section-anchor {
+            display: block;
+            height: 5rem;
+            margin-top: -5rem;
+            visibility: hidden;
+        }
+
+        h2.section-heading {
+            font-family: var(--font-display);
+            font-size: 1.35rem;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+            margin-bottom: 1rem;
+            padding-bottom: 0.6rem;
+            border-bottom: 1px solid var(--border);
+            color: var(--white);
+        }
+
+        h3.subsection {
+            font-family: var(--font-display);
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--teal);
+            margin: 1.8rem 0 0.6rem;
+        }
+
+        p {
+            color: var(--body-text);
+            margin-bottom: 1rem;
+        }
+
+        p:last-child {
+            margin-bottom: 0;
+        }
+
+        strong {
+            color: var(--white);
+            font-weight: 500;
+        }
+
+        a {
+            color: var(--teal);
+        }
+
+        /* ── MATH BLOCKS ── */
+        .math-block {
+            background: var(--bg-2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 1.4rem 1.6rem;
+            margin: 1.5rem 0;
+            overflow-x: auto;
+        }
+
+        .math-block .eq-label {
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+            color: var(--muted);
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            margin-bottom: 0.6rem;
+        }
+
+        /* ── CODE BLOCKS ── */
+        .code-block {
+            background: #0A0F14;
+            border: 1px solid rgba(61, 214, 192, 0.10);
+            border-radius: 8px;
+            padding: 1.2rem 1.4rem;
+            margin: 1.5rem 0;
+            overflow-x: auto;
+        }
+
+        .code-block .code-label {
+            font-family: var(--font-mono);
+            font-size: 0.65rem;
+            color: var(--muted);
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            margin-bottom: 0.7rem;
+        }
+
+        pre {
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            line-height: 1.6;
+            color: #C9D8E8;
+            white-space: pre;
+        }
+
+        .kw {
+            color: #C792EA;
+        }
+
+        /* keyword */
+        .fn {
+            color: #82AAFF;
+        }
+
+        /* function */
+        .st {
+            color: #C3E88D;
+        }
+
+        /* string */
+        .cm {
+            color: #546E7A;
+            font-style: italic;
+        }
+
+        /* comment */
+        .nm {
+            color: #F78C6C;
+        }
+
+        /* number */
+        .cl {
+            color: #FFCB6B;
+        }
+
+        /* class name */
+
+        /* ── FIGURES ── */
+        .figure {
+            margin: 2rem 0;
+            text-align: center;
+        }
+
+        .figure-placeholder {
+            background: var(--bg-3);
+            border: 1px dashed var(--teal-dim);
+            border-radius: 8px;
+            padding: 3rem 2rem;
+            color: var(--muted);
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.75rem;
+        }
+
+        /* When you have a real image, replace .figure-placeholder with:
+       <img src="your-figure.png" alt="description" style="max-width:100%; border-radius:8px;" /> */
+        .figure figcaption {
+            font-size: 0.82rem;
+            color: var(--muted);
+            font-style: italic;
+            max-width: 520px;
+            margin: 0 auto;
+            line-height: 1.5;
+        }
+
+        .figure figcaption strong {
+            color: var(--body-text);
+            font-style: normal;
+        }
+
+        /* ── CALLOUT ── */
+        .callout {
+            background: var(--teal-glow);
+            border-left: 3px solid var(--teal);
+            border-radius: 0 6px 6px 0;
+            padding: 1rem 1.4rem;
+            margin: 1.5rem 0;
+            font-size: 0.9rem;
+            color: var(--body-text);
+        }
+
+        /* ── FOOTER ── */
+        footer {
+            border-top: 1px solid var(--border);
+            padding: 1.5rem 2rem;
+            text-align: center;
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            color: var(--muted);
+            max-width: var(--content-width);
+            margin: 0 auto;
+        }
+
+        @media (max-width: 700px) {
+            nav.topnav {
+                padding: 1rem 1.2rem;
+            }
+
+            .page {
+                padding: 6rem 1.2rem 4rem;
+            }
+
+            .meta-row {
+                flex-direction: column;
+                gap: 1rem;
+            }
+
+            .body-columns {
+                grid-template-columns: 1fr;
+            }
+
+            .toc-sidebar {
+                position: static;
+                margin-bottom: 2rem;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <nav class="topnav">
+        <a href="/index.html" class="nav-logo">JPN</a>
+        <a href="/index.html#projects" class="nav-back">← Back to Projects</a>
+    </nav>
+
+    <div class="page">
+
+        <!-- ── HEADER (full width) ── -->
+        <header class="project-header">
+            <p class="breadcrumb">
+                <a href="/index.html">Jose Pomarino Nima</a> / Projects / scVI
+            </p>
+            <!-- <span class="status-badge">Active</span> -->
+            <h1 class="project-title">scVI from Scratch</h1>
+            <p class="project-subtitle">
+                A ground-up reimplementation of Single-cell Variational Inference (Lopez et al., 2018)
+                in PyTorch, emphasizing the mathematical foundations of the variational autoencoder
+                framework and the Zero-Inflated Negative Binomial likelihood for count data.
+            </p>
+            <div class="meta-row">
+                <div class="meta-item">
+                    <span class="label">Framework</span>
+                    PyTorch
+                </div>
+                <div class="meta-item">
+                    <span class="label">Dataset</span>
+                    PBMC (Lopez et al. 2018)
+                </div>
+                <div class="meta-item">
+                    <span class="label">Code</span>
+                    <a href="https://github.com/jpomarino" target="_blank" rel="noopener">github.com/jpomarino ↗</a>
+                </div>
+                <div class="meta-item">
+                    <span class="label">Reference</span>
+                    <a href="https://www.nature.com/articles/s41592-018-0229-2" target="_blank" rel="noopener">Lopez et
+                        al., Nat. Methods 2018 ↗</a>
+                </div>
+            </div>
+        </header>
+
+        <!-- ── TWO-COLUMN BODY ── -->
+        <div class="body-columns">
+
+            <!-- LEFT: sticky TOC -->
+            <aside class="toc-sidebar">
+                <nav class="toc" aria-label="Table of contents">
+                    <p class="toc-title">Contents</p>
+                    <ol>
+                        <li><a href="#motivation">Motivation</a></li>
+                        <li><a href="#generative-model">The Generative Model</a></li>
+                        <li><a href="#zinb">Zero-Inflated Negative Binomial Likelihood</a></li>
+                        <li><a href="#elbo">Variational Inference and the ELBO</a></li>
+                        <li><a href="#architecture">Neural Network Architecture</a></li>
+                        <li><a href="#training">Training</a></li>
+                        <li><a href="#results">Results</a></li>
+                    </ol>
+                </nav>
+            </aside>
+
+            <!-- RIGHT: main content -->
+
+            <main>
+
+                <!-- ── 1. MOTIVATION ── -->
+                <div class="section">
+                    <span class="section-anchor" id="motivation"></span>
+                    <h2 class="section-heading">1. Motivation</h2>
+                    <p>
+                        Single-cell RNA sequencing (scRNA-seq) measures gene expression across thousands
+                        of individual cells, producing a high-dimensional count matrix
+                        $X \in \mathbb{Z}_{\geq 0}^{N \times G}$ where $N$ is the number of cells and
+                        $G$ the number of genes. The challenge is that this matrix is dominated by
+                        <strong>technical artifacts</strong> (dropout events, sequencing depth variability,
+                        and batch effects) that obscure the underlying biological signal.
+                    </p>
+                    <p>
+                        We often want to integrate scRNA-seq datasets for our analyses, but a common challenge that
+                        arises is batch correction.Datasets coming from different species, donors, tissues, sequencing
+                        technologies, or even technical replicates can have vastly different transcriptional profiles
+                        regardless of common biology, a problem known as a batch effect. Methods for batch correction
+                        attempt to represent cells in lower-dimensional embeddings that capture biological variability
+                        free of technical artifacts.
+                    </p>
+                    <p>
+                        Classical approaches (PCA, t-SNE) treat the data as continuous and Gaussian,
+                        which is a poor fit for sparse integer count data. scVI (Lopez et al., 2018)
+                        addresses this by placing a <strong>probabilistic generative model</strong>
+                        directly over the count observations, using a variational autoencoder to learn a low-dimensional
+                        latent representation $z$ that captures biological variation while explicitly
+                        modeling the technical artifacts of sequencing data.
+                    </p>
+                    <p>
+                        I reimplemented scVI from scratch in PyTorch to develop a first-principles understanding of each
+                        modeling choice. I then applied my implementation of scVI on two publicly-available datasets
+                        from the 2018 paper, and benchmarked my results against the original model in the scvi-tools
+                        library. This page walks through my process.
+                    </p>
+                </div>
+
+                <!-- ── 2. GENERATIVE MODEL ── -->
+                <div class="section">
+                    <span class="section-anchor" id="generative-model"></span>
+                    <h2 class="section-heading">2. The Generative Model</h2>
+                    <p>
+                        scVI posits a latent variable generative process for each cell $n$.
+                        The model assumes that each cell's transcriptome is generated from a
+                        low-dimensional biological state $z_n$ and a scalar library size factor $\ell_n$
+                        that highly correlates to the observed library size of the cell.
+                    </p>
+
+                    <h3 class="subsection">Priors</h3>
+                    <p>The latent variables are assigned the following priors:</p>
+
+                    <div class="math-block">
+                        <p class="eq-label">Prior distributions</p>
+                        $$
+                        z_n \sim \mathcal{N}(0, I_d) \qquad \ell_n \sim \text{LogNormal}(\ell_\mu, \ell_\sigma^2)
+                        $$
+                    </div>
+
+                    <p>
+                        where $d$ is the latent dimension (typically 10–20) and
+                        $\ell_\mu, \ell_\sigma^2$ are empirical estimates computed from the observed
+                        log library sizes in the training data. The log-normal prior on $\ell_n$
+                        reflects the empirical observation that library sizes are roughly log-normally
+                        distributed across cells.
+                    </p>
+
+                    <h3 class="subsection">Likelihood</h3>
+                    <p>
+                        Given $z_n$ and $\ell_n$, the expected expression of gene $g$ in cell $n$ is
+                        decoded through a neural network $f_w$ with parameters $w$:
+                    </p>
+
+                    <div class="math-block">
+                        <p class="eq-label">Decoded mean expression</p>
+                        $$
+                        \rho_{ng} = \frac{\exp\left[f_w(z_n)\right]_g}{\sum_{g'} \exp\left[f_w(z_n)\right]_{g'}}
+                        \qquad \mu_{ng} = \ell_n \cdot \rho_{ng}
+                        $$
+                    </div>
+
+                    <p>
+                        Here $\rho_{ng}$ is the softmax-normalized gene frequency for gene $g$,
+                        and $\mu_{ng}$ is the scaled mean expression. The observed count $x_{ng}$
+                        is then modeled as a draw from a Zero-Inflated Negative Binomial (ZINB)
+                        distribution with mean $\mu_{ng}$.
+                    </p>
+
+                    <div class="figure">
+                        <img src="scvi_annotated_graphical_model.jpg" alt="Annotated graphical model of scVI"
+                            style="max-width: 100%; border-radius: 8px;" />
+                        <figcaption>
+                            <strong>Figure 1.</strong> Plate diagram of the scVI generative model.
+                            Shaded nodes are observed; $z_n$ and $\ell_n$ are latent. $N$ plates over cells,
+                            $G$ plates over genes. Figure from scvi-tools.
+                        </figcaption>
+                    </div>
+                </div>
+
+                <!-- ── 3. ZINB ── -->
+                <div class="section">
+                    <span class="section-anchor" id="zinb"></span>
+                    <h2 class="section-heading">3. Zero-Inflated Negative Binomial Likelihood</h2>
+                    <p>
+                        A central design decision in scVI is the choice of likelihood. Dropout in
+                        scRNA-seq produces an excess of zero counts beyond what a Poisson or standard
+                        Negative Binomial would predict. The ZINB distribution handles this by mixing
+                        a point mass at zero with a Negative Binomial:
+                    </p>
+
+                    <div class="math-block">
+                        <p class="eq-label">ZINB PMF</p>
+                        $$
+                        p(x_{ng} \mid \mu_{ng}, \theta_g, \pi_{ng}) =
+                        \begin{cases}
+                        \pi_{ng} + (1 - \pi_{ng})\, \text{NB}(0 \mid \mu_{ng}, \theta_g)
+                        & \text{if } x_{ng} = 0 \\[6pt]
+                        (1 - \pi_{ng})\, \text{NB}(x_{ng} \mid \mu_{ng}, \theta_g)
+                        & \text{if } x_{ng} > 0
+                        \end{cases}
+                        $$
+                    </div>
+
+                    <p>
+                        where $\pi_{ng} \in [0,1]$ is the <strong>dropout probability</strong>
+                        (probability that the count is a structural zero),
+                        $\theta_g > 0$ is a per-gene <strong>inverse dispersion</strong> parameter,
+                        and $\text{NB}(x \mid \mu, \theta)$ is the Negative Binomial PMF parameterized
+                        by mean and inverse dispersion:
+                    </p>
+
+                    <div class="math-block">
+                        <p class="eq-label">Negative Binomial PMF (mean / dispersion parameterization)</p>
+                        $$
+                        \text{NB}(x \mid \mu, \theta) =
+                        \frac{\Gamma(x + \theta)}{\Gamma(\theta)\, x!}
+                        \left(\frac{\theta}{\theta + \mu}\right)^\theta
+                        \left(\frac{\mu}{\theta + \mu}\right)^x
+                        $$
+                    </div>
+
+                    <p>
+                        As $\theta \to \infty$, the NB converges to a Poisson with mean $\mu$.
+                        Small $\theta$ means high overdispersion.
+                    </p>
+
+                    <h3 class="subsection">Log-likelihood in practice</h3>
+                    <p>
+                        For numerical stability, I compute the log-likelihood rather than the PMF directly.
+                        For $x > 0$:
+                    </p>
+
+                    <div class="math-block">
+                        <p class="eq-label">Log NB (numerically stable form)</p>
+                        $$
+                        \log \text{NB}(x \mid \mu, \theta) =
+                        \log\Gamma(x + \theta) - \log\Gamma(\theta) - \log\Gamma(x+1)
+                        + \theta \log\frac{\theta}{\theta + \mu}
+                        + x \log\frac{\mu}{\theta + \mu}
+                        $$
+                    </div>
+
+                    <p>
+                        The $\log\Gamma$ terms are computed with <code>torch.lgamma</code>.
+                        The dropout probability $\pi_{ng}$ is output by a separate decoder branch
+                        and passed through a sigmoid activation to enforce $\pi_{ng} \in (0,1)$.
+                    </p>
+                </div>
+
+                <!-- ── 4. ELBO ── -->
+                <div class="section">
+                    <span class="section-anchor" id="elbo"></span>
+                    <h2 class="section-heading">4. Variational Inference and the ELBO</h2>
+                    <p>
+                        Exact posterior inference over $z_n$ and $\ell_n$ is intractable. scVI uses
+                        <strong>amortized variational inference</strong>: a neural network encoder $q_\phi(z_n, \ell_n
+                        \mid x_n)$ approximates the true posterior $p(z_n, \ell_n \mid x_n)$.
+                    </p>
+                    <p>
+                        We optimize the <strong>Evidence Lower BOund (ELBO)</strong>, which lower-bounds
+                        the log marginal likelihood $\log p(x_n)$:
+                    </p>
+
+                    <div class="math-block">
+                        <p class="eq-label">ELBO (full form)</p>
+                        $$
+                        \mathcal{L}(x_n) =
+                        \underbrace{\mathbb{E}_{q_\phi(z_n, \ell_n \mid x_n)}
+                        \left[\log p_w(x_n \mid z_n, \ell_n)\right]}_{\text{reconstruction term}}
+                        - \underbrace{D_{\mathrm{KL}}\!\left(q_\phi(z_n \mid x_n) \,\|\, p(z_n)\right)}_{\text{KL
+                        divergence on } z}
+                        - \underbrace{D_{\mathrm{KL}}\!\left(q_\phi(\ell_n \mid x_n) \,\|\, p(\ell_n)\right)}_{\text{KL
+                        divergence on } \ell}
+                        $$
+                    </div>
+
+                    <p>The total training objective is:</p>
+
+                    <div class="math-block">
+                        <p class="eq-label">Training objective</p>
+                        $$
+                        \max_{\phi,\, w,\, \theta} \; \frac{1}{N} \sum_{n=1}^N \mathcal{L}(x_n)
+                        $$
+                    </div>
+
+                    <h3 class="subsection">KL divergence (closed form)</h3>
+                    <p>
+                        Because both the approximate posterior $q_\phi(z_n \mid x_n)$ and the prior
+                        $p(z_n)$ are Gaussian, the KL has a closed form. If
+                        $q_\phi(z_n \mid x_n) = \mathcal{N}(\mu_n, \text{diag}(\sigma_n^2))$
+                        and $p(z_n) = \mathcal{N}(0, I)$:
+                    </p>
+
+                    <div class="math-block">
+                        <p class="eq-label">Closed-form KL between two Gaussians</p>
+                        $$
+                        D_{\mathrm{KL}}\!\left(\mathcal{N}(\mu_n, \sigma_n^2) \,\|\, \mathcal{N}(0, I)\right)
+                        = \frac{1}{2} \sum_{j=1}^d
+                        \left(\sigma_{nj}^2 + \mu_{nj}^2 - 1 - \log \sigma_{nj}^2\right)
+                        $$
+                    </div>
+
+                    <h3 class="subsection">Reparameterization trick</h3>
+                    <p>
+                        To backpropagate through the sampling step $z_n \sim q_\phi(z_n \mid x_n)$,
+                        we use the reparameterization trick — expressing the sample as a deterministic
+                        function of $\mu_n$, $\sigma_n$, and an auxiliary noise variable
+                        $\varepsilon \sim \mathcal{N}(0, I)$:
+                    </p>
+
+                    <div class="math-block">
+                        <p class="eq-label">Reparameterization</p>
+                        $$
+                        z_n = \mu_n + \sigma_n \odot \varepsilon, \qquad \varepsilon \sim \mathcal{N}(0, I)
+                        $$
+                    </div>
+
+                    <p>
+                        This shifts the stochasticity out of the computation graph, making the gradient
+                        $\nabla_\phi \mathcal{L}$ well-defined and estimable via a single Monte Carlo
+                        sample per cell per forward pass.
+                    </p>
+                </div>
+
+                <!-- ── 5. ARCHITECTURE ── -->
+                <div class="section">
+                    <span class="section-anchor" id="architecture"></span>
+                    <h2 class="section-heading">5. Neural Network Architecture</h2>
+
+                    <h3 class="subsection">Encoder</h3>
+                    <p>
+                        The encoder maps the raw count vector $x_n \in \mathbb{Z}^G$ to the parameters
+                        of the approximate posterior. Input counts are log-transformed as
+                        $\tilde{x}_n = \log(x_n + 1)$ before entering the network.
+                    </p>
+
+                    <div class="code-block">
+                        <p class="code-label">encoder.py (simplified)</p>
+                        <pre><span class="kw">class</span> <span class="cl">Encoder</span>(nn.Module):
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, n_genes, n_hidden, n_latent):
+        <span class="fn">super</span>().__init__()
+        self.fc = nn.Sequential(
+            nn.<span class="fn">Linear</span>(n_genes, n_hidden),
+            nn.<span class="fn">BatchNorm1d</span>(n_hidden),
+            nn.<span class="fn">ReLU</span>(),
+            nn.<span class="fn">Linear</span>(n_hidden, n_hidden),
+            nn.<span class="fn">BatchNorm1d</span>(n_hidden),
+            nn.<span class="fn">ReLU</span>(),
+        )
+        <span class="cm"># Outputs mean and log-variance of q(z|x)</span>
+        self.mu_z    = nn.<span class="fn">Linear</span>(n_hidden, n_latent)
+        self.logvar_z = nn.<span class="fn">Linear</span>(n_hidden, n_latent)
+        <span class="cm"># Outputs mean and log-variance of q(l|x)</span>
+        self.mu_l    = nn.<span class="fn">Linear</span>(n_hidden, <span class="nm">1</span>)
+        self.logvar_l = nn.<span class="fn">Linear</span>(n_hidden, <span class="nm">1</span>)
+
+    <span class="kw">def</span> <span class="fn">forward</span>(self, x):
+        h = self.<span class="fn">fc</span>(torch.<span class="fn">log1p</span>(x))
+        <span class="kw">return</span> self.<span class="fn">mu_z</span>(h), self.<span class="fn">logvar_z</span>(h), self.<span class="fn">mu_l</span>(h), self.<span class="fn">logvar_l</span>(h)</pre>
+                    </div>
+
+                    <h3 class="subsection">Decoder</h3>
+                    <p>
+                        The decoder takes a sample $z_n$ and library size $\ell_n$ and outputs the
+                        three ZINB parameters per gene: $\rho_{ng}$ (normalized frequency),
+                        $\theta_g$ (dispersion), and $\pi_{ng}$ (dropout).
+                    </p>
+
+                    <div class="code-block">
+                        <p class="code-label">decoder.py (simplified)</p>
+                        <pre><span class="kw">class</span> <span class="cl">Decoder</span>(nn.Module):
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, n_latent, n_hidden, n_genes):
+        <span class="fn">super</span>().__init__()
+        self.fc = nn.Sequential(
+            nn.<span class="fn">Linear</span>(n_latent, n_hidden), nn.<span class="fn">ReLU</span>(),
+            nn.<span class="fn">Linear</span>(n_hidden, n_hidden), nn.<span class="fn">ReLU</span>(),
+        )
+        self.rho_layer = nn.<span class="fn">Linear</span>(n_hidden, n_genes)  <span class="cm"># → softmax → ρ</span>
+        self.pi_layer  = nn.<span class="fn">Linear</span>(n_hidden, n_genes)  <span class="cm"># → sigmoid → π</span>
+        <span class="cm"># Gene-level log-dispersion: one scalar per gene, learnable</span>
+        self.log_theta = nn.<span class="fn">Parameter</span>(torch.<span class="fn">zeros</span>(n_genes))
+
+    <span class="kw">def</span> <span class="fn">forward</span>(self, z, library):
+        h   = self.<span class="fn">fc</span>(z)
+        rho = torch.nn.functional.<span class="fn">softmax</span>(self.<span class="fn">rho_layer</span>(h), dim=-<span class="nm">1</span>)
+        mu  = library * rho                        <span class="cm"># scale by library size</span>
+        pi  = torch.<span class="fn">sigmoid</span>(self.<span class="fn">pi_layer</span>(h))
+        theta = torch.<span class="fn">exp</span>(self.log_theta)
+        <span class="kw">return</span> mu, theta, pi</pre>
+                    </div>
+                </div>
+
+                <!-- ── 6. TRAINING ── -->
+                <div class="section">
+                    <span class="section-anchor" id="training"></span>
+                    <h2 class="section-heading">6. Training</h2>
+                    <p>
+                        I implemented a custom <code>AnnDataDataset</code> class wrapping an
+                        <code>AnnData</code> object, returning sparse count rows as dense tensors.
+                        The model was trained with:
+                    </p>
+                    <ul style="color: var(--body-text); margin: 0.8rem 0 1rem 1.5rem; line-height: 2;">
+                        <li>Optimizer: Adam, $\text{lr} = 10^{-3}$, weight decay $10^{-6}$</li>
+                        <li>Batch size: 128 cells</li>
+                        <li>Epochs: 400 (early stopping on validation ELBO)</li>
+                        <li>KL annealing: linear warmup over first 50 epochs to prevent posterior collapse</li>
+                        <li>Latent dimension: $d = 10$</li>
+                        <li>Hidden layer width: 128 neurons, 2 hidden layers in both encoder and decoder</li>
+                    </ul>
+
+                    <div class="callout">
+                        <strong>KL annealing</strong> was essential. Without it, the model collapsed
+                        to the prior early in training — the encoder ignored the input and the decoder
+                        learned a gene-frequency marginal. Annealing the KL weight from 0 → 1 over
+                        the first 50 epochs allowed the reconstruction term to dominate initially and
+                        establish a meaningful latent space before the regularizer took effect.
+                    </div>
+                </div>
+
+                <!-- ── 7. RESULTS ── -->
+                <div class="section">
+                    <span class="section-anchor" id="results"></span>
+                    <h2 class="section-heading">7. Results</h2>
+                    <p>
+                        After training on the PBMC dataset used in Lopez et al. (2018), I extracted
+                        the posterior mean $\mu_n = \mathbb{E}_{q_\phi}[z_n \mid x_n]$ for each cell
+                        and ran UMAP on the 10-dimensional latent space.
+                    </p>
+
+                    <div class="figure">
+                        <div class="figure-placeholder">
+                            [ Figure 3: UMAP of latent space, colored by cell type ]
+                        </div>
+                        <figcaption>
+                            <strong>Figure 3.</strong> UMAP projection of the 10-dimensional scVI latent space
+                            on the PBMC dataset. Colors indicate annotated cell types (CD4 T cells, CD8 T cells,
+                            B cells, NK cells, monocytes, dendritic cells). Add your figure here.
+                        </figcaption>
+                    </div>
+
+                    <div class="figure">
+                        <div class="figure-placeholder">
+                            [ Figure 4: ELBO training curve ]
+                        </div>
+                        <figcaption>
+                            <strong>Figure 4.</strong> Training and validation ELBO over 400 epochs.
+                            The KL annealing period (epochs 0–50) is indicated by the shaded region.
+                        </figcaption>
+                    </div>
+
+                    <p>
+                        The learned latent space recovers biologically meaningful cell type clusters
+                        without any label supervision, demonstrating that the ZINB likelihood and
+                        library size correction allow the VAE to separate biological signal from
+                        technical noise.
+                    </p>
+                </div><!-- /section results -->
+
+            </main><!-- /right column -->
+
+        </div><!-- /body-columns -->
+
+    </div><!-- /page -->
+
+    <footer>
+        © 2026 Jose Pomarino Nima · <a href="/index.html">jpomarino.github.io</a>
+    </footer>
+
+</body>
+
+</html>
